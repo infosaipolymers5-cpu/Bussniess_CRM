@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from './AuthProvider';
+import { queryClient } from './QueryProvider';
 import type { Business, BusinessMembership, MemberRole } from '@/lib/database.types';
 
 interface BusinessContextValue {
@@ -183,6 +184,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     (businessId: string) => {
       const biz = businesses.find((b) => b.id === businessId);
       if (!biz) return;
+      queryClient.clear();
       setActiveBusinessState(biz);
       try {
         localStorage.setItem(ACTIVE_BUSINESS_KEY, businessId);

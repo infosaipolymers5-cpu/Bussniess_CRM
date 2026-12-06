@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "server": "node server.mjs",
+    "dev:all": "node scripts/dev-all.mjs",
     "start": "node server.mjs",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
@@ -22,6 +23,9 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:deployment": "node scripts/verify-deployment.mjs",
+    "test:resilience": "vitest run tests/unit/resilience/app-resilience-agent.test.tsx",
+    "test:load": "vitest run tests/unit/resilience/high-volume-load-agent.test.tsx",
+    "test:workflow": "vitest run tests/unit/resilience/owner-workflow-journey.test.tsx",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "db:migrate:neodb": "node scripts/migrate-neodb.mjs",

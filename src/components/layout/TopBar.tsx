@@ -5,9 +5,11 @@
 
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/app/providers/AuthProvider';
+import { useBusiness } from '@/app/providers/BusinessProvider';
 import { BusinessSelector } from './BusinessSelector';
 import { LanguageSelector } from './LanguageSelector';
 import { UserMenu } from './UserMenu';
+import clsx from 'clsx';
 
 export interface TopBarProps {
   onOpenMobileMenu?: () => void;
@@ -16,13 +18,18 @@ export interface TopBarProps {
 export function TopBar({ onOpenMobileMenu }: TopBarProps) {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const { activeBusiness } = useBusiness();
+  const isPvc = activeBusiness?.kind === 'pvc';
 
   const userName = user?.email?.split('@')[0] ?? 'User';
 
   return (
     <header
       role="banner"
-      className="sticky top-0 z-20 flex h-16 w-full items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur transition-shadow md:px-6"
+      className={clsx(
+        'sticky top-0 z-20 flex h-16 w-full items-center justify-between border-b-2 bg-white/95 px-4 backdrop-blur transition-colors md:px-6',
+        isPvc ? 'border-cyan-400/70' : 'border-emerald-400/70',
+      )}
     >
       {/* Left: Mobile hamburger + greeting */}
       <div className="flex items-center gap-3">
@@ -50,10 +57,18 @@ export function TopBar({ onOpenMobileMenu }: TopBarProps) {
           </button>
         )}
 
-        <div className="hidden sm:block">
+        <div className="hidden items-center gap-2.5 sm:flex">
           <h1 className="text-sm font-semibold text-slate-800">
             {t('shell.greeting', { name: userName })}
           </h1>
+          <span
+            className={clsx(
+              'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+              isPvc ? 'bg-cyan-100 text-cyan-800' : 'bg-emerald-100 text-emerald-800',
+            )}
+          >
+            {isPvc ? '🔧 PVC & Pipes' : '🌾 Cattle Feed'}
+          </span>
         </div>
       </div>
 

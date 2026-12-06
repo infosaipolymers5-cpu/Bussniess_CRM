@@ -53,69 +53,88 @@ function setCors(res) {
   res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Range');
 }
 
+function splitTopLevelSelect(selectParam) {
+  const tokens = [];
+  let current = '';
+  let depth = 0;
+  for (const ch of selectParam) {
+    if (ch === '(') depth++;
+    else if (ch === ')' && depth > 0) depth--;
+    if (ch === ',' && depth === 0) {
+      if (current.trim()) tokens.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim()) tokens.push(current.trim());
+  return tokens;
+}
+
 function buildSelectAndJoins(tableName, selectParam) {
   const joins = [];
   const extraSelects = [];
+  const topTokens = splitTopLevelSelect(selectParam);
 
-  if (
-    selectParam.includes('customer:customers') ||
-    selectParam.includes('customer:customers(')
-  ) {
+  const hasTopLevel = (prefix) => topTokens.some((tok) => tok.startsWith(prefix));
+
+  if (hasTopLevel('customer:customers')) {
     joins.push('LEFT JOIN public.customers _cust ON t.customer_id = _cust.id');
     extraSelects.push('row_to_json(_cust.*) as customer');
   }
 
-  if (
-    selectParam.includes('supplier:suppliers') ||
-    selectParam.includes('supplier:suppliers(')
-  ) {
+  if (hasTopLevel('supplier:suppliers')) {
     joins.push('LEFT JOIN public.suppliers _supp ON t.supplier_id = _supp.id');
     extraSelects.push('row_to_json(_supp.*) as supplier');
   }
 
-  if (
-    selectParam.includes('preferences:customer_preferences') ||
-    selectParam.includes('preferences:customer_preferences(')
-  ) {
+  if (hasTopLevel('preferences:customer_preferences')) {
     joins.push(
       'LEFT JOIN public.customer_preferences _pref ON t.id = _pref.customer_id',
     );
     extraSelects.push('row_to_json(_pref.*) as preferences');
   }
 
-  if (selectParam.includes('category:expense_categories')) {
+  if (hasTopLevel('customer_groups(') || hasTopLevel('customer_groups:')) {
+    joins.push('LEFT JOIN public.customer_groups _cg ON t.group_id = _cg.id');
+    extraSelects.push('row_to_json(_cg.*) as customer_groups');
+  }
+
+  if (hasTopLevel('tags(') || hasTopLevel('tags:')) {
+    joins.push('LEFT JOIN public.tags _tag ON t.tag_id = _tag.id');
+    extraSelects.push('row_to_json(_tag.*) as tags');
+  }
+
+  if (hasTopLevel('category:expense_categories')) {
     joins.push('LEFT JOIN public.expense_categories _cat ON t.category_id = _cat.id');
     extraSelects.push('row_to_json(_cat.*) as category');
   }
 
-  if (selectParam.includes('category:pvc_categories')) {
+  if (hasTopLevel('category:pvc_categories')) {
     joins.push(
       'LEFT JOIN public.pvc_categories _pvccat ON t.category_id = _pvccat.id',
     );
     extraSelects.push('row_to_json(_pvccat.*) as category');
   }
 
-  if (selectParam.includes('brand:brand_records')) {
+  if (hasTopLevel('brand:brand_records')) {
     joins.push('LEFT JOIN public.brand_records _brand ON t.brand_id = _brand.id');
     extraSelects.push('row_to_json(_brand.*) as brand');
   }
 
-  if (selectParam.includes('stops:delivery_trip_stops')) {
+  if (hasTopLevel('stops:delivery_trip_stops')) {
     extraSelects.push(
-      "COALESCE((SELECT json_agg(s.*) FROM public.delivery_trip_stops s WHERE s.trip_id = t.id), '[]'::json) as stops",
+      "COALESCE((SELECT json_agg(to_jsonb(s.*) || jsonb_build_object('customer', row_to_json(_scust.*))) FROM public.delivery_trip_stops s LEFT JOIN public.customers _scust ON s.customer_id = _scust.id WHERE s.trip_id = t.id), '[]'::json) as stops",
     );
   }
 
   let baseCols = 't.*';
-  if (!selectParam.includes('*')) {
-    const rawTokens = selectParam.split(',');
+  if (!topTokens.includes('*')) {
     const simpleCols = [];
-    for (const tok of rawTokens) {
-      const clean = tok
-        .trim()
-        .split(':')[0]
-        .replace(/[^a-zA-Z0-9_]/g, '');
-      if (clean && !clean.includes('(') && !clean.includes(')')) {
+    for (const tok of topTokens) {
+      if (tok.includes('(') || tok.includes(')') || tok.includes(':')) continue;
+      const clean = tok.replace(/[^a-zA-Z0-9_]/g, '');
+      if (clean) {
         simpleCols.push(`t."${clean}"`);
       }
     }

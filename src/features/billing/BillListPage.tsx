@@ -2,7 +2,7 @@
  * BillListPage — Cattle Feed invoices list and summary metrics.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useBusiness } from '@/app/providers/BusinessProvider';
@@ -27,22 +27,40 @@ export function BillListPage() {
   const isCattleFeed = activeBusiness?.kind === 'cattle_feed';
 
   const [bills, setBills] = useState<BillWithDetails[]>([]);
+  const [visibleCount, setVisibleCount] = useState(50);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const latestReqRef = useRef(0);
 
   const loadData = useCallback(async () => {
     if (!activeBusiness || !isCattleFeed) {
       setLoading(false);
       return;
     }
+    const reqId = ++latestReqRef.current;
     setLoading(true);
-    const { data } = await fetchBills(activeBusiness.id, {
-      status: statusFilter !== 'all' ? statusFilter : undefined,
-      search: search.trim() || undefined,
-    });
-    setBills(data);
-    setLoading(false);
+    setError(null);
+    try {
+      const { data, error: fetchError } = await fetchBills(activeBusiness.id, {
+        status: statusFilter !== 'all' ? statusFilter : undefined,
+        search: search.trim() || undefined,
+      });
+      if (reqId !== latestReqRef.current) return;
+      if (fetchError) {
+        setError(fetchError);
+      }
+      setBills(data);
+      setVisibleCount(50);
+    } catch (err) {
+      if (reqId !== latestReqRef.current) return;
+      setError(err instanceof Error ? err.message : 'Failed to load bills');
+    } finally {
+      if (reqId === latestReqRef.current) {
+        setLoading(false);
+      }
+    }
   }, [activeBusiness, isCattleFeed, statusFilter, search]);
 
   useEffect(() => {
@@ -93,6 +111,15 @@ export function BillListPage() {
           </Button>
         </div>
       </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          {error}
+        </div>
+      )}
 
       {/* Metrics Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -169,7 +196,7 @@ export function BillListPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {bills.map((bill) => (
+                {bills.slice(0, visibleCount).map((bill) => (
                   <tr key={bill.id} className="hover:bg-slate-50">
                     <td className="px-6 py-4 font-mono font-medium text-brand-600">
                       {bill.bill_number}
@@ -217,6 +244,20 @@ export function BillListPage() {
                 ))}
               </tbody>
             </table>
+            {bills.length > visibleCount && (
+              <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-3">
+                <span className="text-xs text-slate-500">
+                  Showing {visibleCount} of {bills.length} bills
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setVisibleCount((prev) => prev + 50)}
+                >
+                  Load More Bills
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>

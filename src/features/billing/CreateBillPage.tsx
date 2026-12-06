@@ -3,7 +3,7 @@
  * Calculates line items, allocates sequential FY bill number, and posts debit to customer ledger.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useBusiness } from '@/app/providers/BusinessProvider';
@@ -46,6 +46,7 @@ export function CreateBillPage() {
   const [notes, setNotes] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const loadPrereqs = useCallback(async () => {
@@ -78,6 +79,10 @@ export function CreateBillPage() {
               productId: prodId,
               productName: selected ? selected.name : item.productName,
               unit: selected ? selected.unit : item.unit,
+              quantity:
+                selected && (!item.quantity || parseFloat(item.quantity) <= 0)
+                  ? '1'
+                  : item.quantity,
               unitPriceRupees: selected
                 ? String(paiseToRupees(selected.default_price_paise))
                 : item.unitPriceRupees,
@@ -87,13 +92,71 @@ export function CreateBillPage() {
     );
   };
 
+  // One-click quick-add from catalogue products bar
+  const handleQuickAddProduct = (prod: Product) => {
+    setItems((prev) => {
+      const existingIdx = prev.findIndex((item) => item.productId === prod.id);
+      if (existingIdx >= 0) {
+        return prev.map((item, i) =>
+          i === existingIdx
+            ? {
+                ...item,
+                quantity: String((parseFloat(item.quantity) || 0) + 1),
+              }
+            : item,
+        );
+      }
+
+      const emptyIdx = prev.findIndex(
+        (item) => !item.productId && !item.productName.trim(),
+      );
+      const newItem: LineItemState = {
+        productId: prod.id,
+        productName: prod.name,
+        unit: prod.unit,
+        quantity: '1',
+        unitPriceRupees: String(paiseToRupees(prod.default_price_paise)),
+      };
+
+      if (emptyIdx >= 0) {
+        return prev.map((item, i) => (i === emptyIdx ? newItem : item));
+      }
+      return [...prev, newItem];
+    });
+  };
+
   const handleLineItemChange = (
     index: number,
     field: keyof LineItemState,
     value: string,
   ) => {
     setItems((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+      prev.map((item, i) => {
+        if (i !== index) return item;
+        if (field === 'productName') {
+          const normalized = value.trim().toLowerCase();
+          const matched = normalized
+            ? products.find(
+                (p) =>
+                  p.name.toLowerCase() === normalized ||
+                  (p.code && p.code.toLowerCase() === normalized),
+              )
+            : undefined;
+          if (matched) {
+            return {
+              ...item,
+              productId: matched.id,
+              productName: matched.name,
+              unit: matched.unit,
+              quantity:
+                !item.quantity || parseFloat(item.quantity) <= 0 ? '1' : item.quantity,
+              unitPriceRupees: String(paiseToRupees(matched.default_price_paise)),
+            };
+          }
+          return { ...item, productId: '', productName: value };
+        }
+        return { ...item, [field]: value };
+      }),
     );
   };
 
@@ -129,6 +192,7 @@ export function CreateBillPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || submitting) return;
     setFormError(null);
 
     if (!activeBusiness) return;
@@ -141,30 +205,37 @@ export function CreateBillPage() {
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
-    const { bill, error } = await createBill(activeBusiness.id, {
-      customerId,
-      billDate,
-      dueDate: dueDate || null,
-      items: items.map((i) => ({
-        productId: i.productId || null,
-        productName: i.productName,
-        unit: i.unit,
-        quantity: parseFloat(i.quantity) || 1,
-        unitPriceRupees: parseFloat(i.unitPriceRupees) || 0,
-      })),
-      discountRupees: discount,
-      paidNowRupees: paidNow,
-      notes: notes || null,
-    });
-    setSubmitting(false);
+    try {
+      const { bill, error } = await createBill(activeBusiness.id, {
+        customerId,
+        billDate,
+        dueDate: dueDate || null,
+        items: items.map((i) => ({
+          productId: i.productId || null,
+          productName: i.productName,
+          unit: i.unit,
+          quantity: parseFloat(i.quantity) || 1,
+          unitPriceRupees: parseFloat(i.unitPriceRupees) || 0,
+        })),
+        discountRupees: discount,
+        paidNowRupees: paidNow,
+        notes: notes || null,
+      });
 
-    if (error || !bill) {
-      setFormError(error ?? 'Failed to create bill');
-      return;
+      if (error || !bill) {
+        setFormError(error ?? 'Failed to create bill');
+        return;
+      }
+
+      navigate(`/bills/${bill.id}`);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Failed to create bill');
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
-
-    navigate(`/bills/${bill.id}`);
   };
 
   if (!isCattleFeed) {
@@ -259,120 +330,174 @@ export function CreateBillPage() {
               </Button>
             </div>
 
+            {products.length > 0 && (
+              <div className="space-y-2 rounded-lg border border-brand-100 bg-brand-50/50 p-3">
+                <div className="text-xs font-semibold uppercase tracking-wide text-brand-800">
+                  Quick Add Catalogue Products (Auto-fills Price, Unit & Qty)
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {products.slice(0, 12).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => handleQuickAddProduct(p)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 shadow-sm transition hover:border-brand-400 hover:bg-brand-50"
+                    >
+                      <span className="font-semibold text-slate-900">{p.name}</span>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase text-slate-600">
+                        {p.unit}
+                      </span>
+                      <span className="font-semibold text-brand-700">
+                        ₹{paiseToRupees(p.default_price_paise)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <datalist id="catalogue-products-list">
+                  {products.map((p) => (
+                    <option key={p.id} value={p.name}>
+                      {p.code ? `${p.code} · ` : ''}₹
+                      {paiseToRupees(p.default_price_paise)} / {p.unit}
+                    </option>
+                  ))}
+                </datalist>
+              </div>
+            )}
+
             <div className="space-y-3">
-              {items.map((item, index) => (
-                <div
-                  key={index}
-                  className="grid grid-cols-12 items-center gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3"
-                >
-                  <div className="col-span-12 sm:col-span-4">
-                    <label className="block text-xs font-medium text-slate-500 sm:hidden">
-                      Catalogue / Name
-                    </label>
-                    <div className="space-y-1">
-                      {products.length > 0 && (
-                        <select
-                          className="w-full rounded border-slate-300 bg-white p-1 text-xs text-slate-700"
-                          value={item.productId}
-                          onChange={(e) => handleProductChange(index, e.target.value)}
-                        >
-                          <option value="">-- Choose Catalogue Product --</option>
-                          {products.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name} (₹{paiseToRupees(p.default_price_paise)}/{p.unit})
-                            </option>
-                          ))}
-                        </select>
-                      )}
+              {items.map((item, index) => {
+                const matchedProduct = item.productId
+                  ? products.find((p) => p.id === item.productId)
+                  : undefined;
+                return (
+                  <div
+                    key={index}
+                    className="grid grid-cols-12 items-center gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3"
+                  >
+                    <div className="col-span-12 sm:col-span-4">
+                      <label className="block text-xs font-medium text-slate-500 sm:hidden">
+                        Catalogue / Name
+                      </label>
+                      <div className="space-y-1">
+                        {products.length > 0 && (
+                          <select
+                            className="w-full rounded border-slate-300 bg-white p-1 text-xs text-slate-700"
+                            value={item.productId}
+                            onChange={(e) => handleProductChange(index, e.target.value)}
+                          >
+                            <option value="">-- Choose Catalogue Product --</option>
+                            {products.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name} (₹{paiseToRupees(p.default_price_paise)}/{p.unit}
+                                )
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <input
+                          className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                          list="catalogue-products-list"
+                          value={item.productName}
+                          onChange={(e) =>
+                            handleLineItemChange(index, 'productName', e.target.value)
+                          }
+                          placeholder="Item name / Description"
+                          required
+                        />
+                        {matchedProduct && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-800">
+                              ✓ {matchedProduct.name}
+                            </span>
+                            <span className="rounded bg-blue-100 px-1.5 py-0.5 font-medium uppercase text-blue-800">
+                              {item.quantity || '1'} {item.unit}
+                            </span>
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-800">
+                              ₹{item.unitPriceRupees}/{item.unit}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="col-span-4 sm:col-span-2">
+                      <label className="block text-xs font-medium text-slate-500 sm:hidden">
+                        Unit
+                      </label>
+                      <select
+                        className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                        value={item.unit}
+                        onChange={(e) =>
+                          handleLineItemChange(index, 'unit', e.target.value)
+                        }
+                      >
+                        <option value="bag">Bag</option>
+                        <option value="kg">Kg</option>
+                        <option value="quintal">Quintal</option>
+                        <option value="unit">Unit</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </div>
+
+                    <div className="col-span-4 sm:col-span-2">
+                      <label className="block text-xs font-medium text-slate-500 sm:hidden">
+                        Qty
+                      </label>
                       <input
                         className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-                        value={item.productName}
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={item.quantity}
                         onChange={(e) =>
-                          handleLineItemChange(index, 'productName', e.target.value)
+                          handleLineItemChange(index, 'quantity', e.target.value)
                         }
-                        placeholder="Item name / Description"
+                        placeholder="Qty"
                         required
                       />
                     </div>
-                  </div>
 
-                  <div className="col-span-4 sm:col-span-2">
-                    <label className="block text-xs font-medium text-slate-500 sm:hidden">
-                      Unit
-                    </label>
-                    <select
-                      className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
-                      value={item.unit}
-                      onChange={(e) =>
-                        handleLineItemChange(index, 'unit', e.target.value)
-                      }
-                    >
-                      <option value="bag">Bag</option>
-                      <option value="kg">Kg</option>
-                      <option value="quintal">Quintal</option>
-                      <option value="unit">Unit</option>
-                      <option value="other">Other</option>
-                    </select>
-                  </div>
+                    <div className="col-span-4 sm:col-span-2">
+                      <label className="block text-xs font-medium text-slate-500 sm:hidden">
+                        Rate (₹)
+                      </label>
+                      <input
+                        className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={item.unitPriceRupees}
+                        onChange={(e) =>
+                          handleLineItemChange(index, 'unitPriceRupees', e.target.value)
+                        }
+                        placeholder="Rate"
+                        required
+                      />
+                    </div>
 
-                  <div className="col-span-4 sm:col-span-2">
-                    <label className="block text-xs font-medium text-slate-500 sm:hidden">
-                      Qty
-                    </label>
-                    <input
-                      className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      value={item.quantity}
-                      onChange={(e) =>
-                        handleLineItemChange(index, 'quantity', e.target.value)
-                      }
-                      placeholder="Qty"
-                      required
-                    />
-                  </div>
+                    <div className="col-span-10 text-right text-sm font-medium text-slate-900 sm:col-span-1">
+                      ₹
+                      {(
+                        (parseFloat(item.quantity) || 0) *
+                        (parseFloat(item.unitPriceRupees) || 0)
+                      ).toFixed(2)}
+                    </div>
 
-                  <div className="col-span-4 sm:col-span-2">
-                    <label className="block text-xs font-medium text-slate-500 sm:hidden">
-                      Rate (₹)
-                    </label>
-                    <input
-                      className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={item.unitPriceRupees}
-                      onChange={(e) =>
-                        handleLineItemChange(index, 'unitPriceRupees', e.target.value)
-                      }
-                      placeholder="Rate"
-                      required
-                    />
+                    <div className="col-span-2 text-right sm:col-span-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRemoveItem(index)}
+                        disabled={items.length <= 1}
+                        className="text-rose-600 hover:text-rose-700"
+                      >
+                        ✕
+                      </Button>
+                    </div>
                   </div>
-
-                  <div className="col-span-10 text-right text-sm font-medium text-slate-900 sm:col-span-1">
-                    ₹
-                    {(
-                      (parseFloat(item.quantity) || 0) *
-                      (parseFloat(item.unitPriceRupees) || 0)
-                    ).toFixed(2)}
-                  </div>
-
-                  <div className="col-span-2 text-right sm:col-span-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleRemoveItem(index)}
-                      disabled={items.length <= 1}
-                      className="text-rose-600 hover:text-rose-700"
-                    >
-                      ✕
-                    </Button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

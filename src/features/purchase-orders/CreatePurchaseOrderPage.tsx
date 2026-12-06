@@ -68,7 +68,10 @@ export function CreatePurchaseOrderPage() {
 
   useEffect(() => {
     async function loadOptions() {
-      if (!activeBusiness || !isCattleFeed || !hasOwnerAccess) return;
+      if (!activeBusiness || !isCattleFeed || !hasOwnerAccess) {
+        setLoading(false);
+        return;
+      }
       try {
         const [supData, prodData, custData] = await Promise.all([
           fetchSuppliers(activeBusiness.id),
@@ -79,6 +82,8 @@ export function CreatePurchaseOrderPage() {
         if (supData.length > 0 && supData[0]) setSupplierId(supData[0].id);
         setProducts(prodData.data);
         setCustomers(custData.data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load order options');
       } finally {
         setLoading(false);
       }

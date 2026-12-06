@@ -27,8 +27,13 @@ export function BrandDirectoryPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingBrand, setEditingBrand] = useState<BrandRecord | null>(null);
 
+  const isPvc = activeBusiness?.kind === 'pvc';
+
   const loadData = useCallback(async () => {
-    if (!activeBusiness?.id) return;
+    if (!activeBusiness?.id || !isPvc) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -51,7 +56,7 @@ export function BrandDirectoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeBusiness?.id]);
+  }, [activeBusiness?.id, isPvc]);
 
   useEffect(() => {
     void loadData();
@@ -76,6 +81,20 @@ export function BrandDirectoryPage() {
       await loadData();
     }
   };
+
+  if (!isPvc) {
+    return (
+      <div className="rounded-card border border-cyan-200 bg-cyan-50 p-6 shadow-card">
+        <h2 className="text-base font-semibold text-cyan-900">
+          PVC &amp; Pipes Brand Directory Only
+        </h2>
+        <p className="mt-1 text-sm text-cyan-800">
+          PVC Brand Directory belongs strictly to Rushi PVC Pipes. Switch to Rushi PVC
+          Pipes in the top bar to manage PVC brands.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

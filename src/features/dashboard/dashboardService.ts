@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { backupService } from '@/features/backups/backupService';
 
 export type DashboardMetrics = {
+  businessKind: 'cattle_feed' | 'pvc';
   totalOutstandingPaise: number;
   totalCustomersCount: number;
   todaysSalesPaise: number;
@@ -20,6 +21,8 @@ export type DashboardMetrics = {
   feedFinishAlertsCount: number;
   todaysBirthdaysCount: number;
   pendingDeliveryTripsCount: number;
+  pvcItemsCount: number;
+  pvcBrandsCount: number;
   isBackupHealthy: boolean;
   backupWarning: string | null;
   recentActionQueue: Array<{
@@ -34,11 +37,87 @@ export type DashboardMetrics = {
 
 export const dashboardService = {
   /**
-   * Loads the authoritative dashboard projection for the given business
+   * Loads the authoritative dashboard projection for the given business.
+   * Strictly separates Cattle Feed (billing/ledger/trips) from PVC (catalogue/brands).
    */
-  async getDashboardProjection(businessId: string | null): Promise<DashboardMetrics> {
+  async getDashboardProjection(
+    businessId: string | null,
+    businessKind: 'cattle_feed' | 'pvc' = 'cattle_feed',
+  ): Promise<DashboardMetrics> {
     const today = new Date().toISOString().split('T')[0] ?? '';
     const todayMonthDay = today.substring(5); // "MM-DD"
+
+    // PVC-only isolated projection (never queries Cattle Feed bills/payments/trips)
+    if (businessKind === 'pvc') {
+      let custQuery = supabase
+        .from('customers')
+        .select('id, name, display_phone, date_of_birth, is_active');
+      let pvcItemsQuery = supabase.from('pvc_catalogue_items').select('id');
+      let brandsQuery = supabase.from('brand_records').select('id');
+
+      if (businessId) {
+        custQuery = custQuery.eq('business_id', businessId);
+        pvcItemsQuery = pvcItemsQuery.eq('business_id', businessId);
+        brandsQuery = brandsQuery.eq('business_id', businessId);
+      }
+
+      const [
+        { data: customers, error: custError },
+        { data: pvcItems, error: pvcError },
+        { data: brands, error: brandError },
+      ] = await Promise.all([custQuery, pvcItemsQuery, brandsQuery]);
+
+      if (custError && pvcError && brandError) {
+        throw new Error(custError.message || pvcError.message || brandError.message);
+      }
+
+      let todaysBirthdaysCount = 0;
+      const actionQueue: DashboardMetrics['recentActionQueue'] = [];
+      for (const c of customers || []) {
+        if (c.date_of_birth && c.date_of_birth.substring(5) === todayMonthDay) {
+          todaysBirthdaysCount++;
+          if (actionQueue.length < 8) {
+            actionQueue.push({
+              id: `bday-${c.id}`,
+              type: 'birthday',
+              title: `Birthday: ${c.name}`,
+              subtitle: `Send birthday greetings (${c.display_phone})`,
+              badgeText: 'Birthday',
+              badgeColor: 'purple',
+            });
+          }
+        }
+      }
+
+      let backupHealth: { isHealthy: boolean; warnings: string[] } = {
+        isHealthy: true,
+        warnings: [],
+      };
+      try {
+        backupHealth = await backupService.evaluateBackupHealth(businessId);
+      } catch {
+        // Non-blocking on initial dashboard load
+      }
+
+      return {
+        businessKind: 'pvc',
+        totalOutstandingPaise: 0,
+        totalCustomersCount: customers?.length || 0,
+        todaysSalesPaise: 0,
+        todaysBillsCount: 0,
+        todaysCollectionsPaise: 0,
+        todaysPaymentsCount: 0,
+        dueFollowUpsCount: 0,
+        feedFinishAlertsCount: 0,
+        todaysBirthdaysCount,
+        pendingDeliveryTripsCount: 0,
+        pvcItemsCount: pvcItems?.length || 0,
+        pvcBrandsCount: brands?.length || 0,
+        isBackupHealthy: backupHealth.isHealthy,
+        backupWarning: backupHealth.warnings[0] || null,
+        recentActionQueue: actionQueue,
+      };
+    }
 
     // 1. Fetch Customers
     let custQuery = supabase
@@ -88,9 +167,9 @@ export const dashboardService = {
 
     // Execute queries in parallel for instant response
     const [
-      { data: customers },
-      { data: uncollectedBills },
-      { data: todaysBills },
+      { data: customers, error: custError },
+      { data: uncollectedBills, error: uncollectedError },
+      { data: todaysBills, error: billsError },
       { data: todaysPayments },
       { data: deliveryTrips },
     ] = await Promise.all([
@@ -100,6 +179,12 @@ export const dashboardService = {
       payQuery,
       tripsQuery,
     ]);
+
+    if (custError && uncollectedError && billsError) {
+      throw new Error(
+        custError.message || uncollectedError.message || billsError.message,
+      );
+    }
 
     let totalOutstandingPaise = 0;
     const customerDebtMap = new Map<string, number>();
@@ -179,6 +264,7 @@ export const dashboardService = {
     }
 
     return {
+      businessKind: 'cattle_feed',
       totalOutstandingPaise,
       totalCustomersCount: customers?.length || 0,
       todaysSalesPaise,
@@ -189,6 +275,8 @@ export const dashboardService = {
       feedFinishAlertsCount: 0,
       todaysBirthdaysCount,
       pendingDeliveryTripsCount: deliveryTrips?.length || 0,
+      pvcItemsCount: 0,
+      pvcBrandsCount: 0,
       isBackupHealthy: backupHealth.isHealthy,
       backupWarning: backupHealth.warnings[0] || null,
       recentActionQueue: actionQueue.slice(0, 10),

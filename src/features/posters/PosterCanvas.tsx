@@ -53,7 +53,12 @@ export const PosterCanvas = forwardRef<PosterCanvasHandle, PosterCanvasProps>(
     useEffect(() => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      const ctx = canvas.getContext('2d');
+      let ctx: CanvasRenderingContext2D | null = null;
+      try {
+        ctx = canvas.getContext('2d');
+      } catch {
+        ctx = null;
+      }
       if (!ctx) return;
 
       // Clear

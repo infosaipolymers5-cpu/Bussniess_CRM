@@ -2,7 +2,7 @@
  * LoginPage — Email/password sign-in screen.
  */
 
-import { useState, type FormEvent } from 'react';
+import { useState, useRef, type FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/app/providers/AuthProvider';
@@ -19,17 +19,21 @@ export function LoginPage() {
   const [password, setPassword] = useState('admin123');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
   const from =
     (location.state as { from?: { pathname?: string } })?.from?.pathname ?? '/';
 
   const handleDemoSignIn = () => {
+    if (submittingRef.current) return;
     signInAsDemoOwner();
     navigate(from, { replace: true });
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || loading) return;
+    submittingRef.current = true;
     setError(null);
     setLoading(true);
 
@@ -43,6 +47,7 @@ export function LoginPage() {
     } catch {
       setError(t('errors.server'));
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };

@@ -4,7 +4,7 @@
  * Speed path: Add Customer & PVC Quick-Add (3-field).
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useBusiness } from '@/app/providers/BusinessProvider';
@@ -24,24 +24,45 @@ export function CustomerListPage() {
   const { activeBusiness } = useBusiness();
 
   const [customers, setCustomers] = useState<CustomerWithMeta[]>([]);
+  const [visibleCount, setVisibleCount] = useState(50);
   const [duplicateReviews, setDuplicateReviews] = useState<DuplicateReview[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [pvcQuickAddOpen, setPvcQuickAddOpen] = useState(false);
+  const latestReqRef = useRef(0);
 
   const loadCustomers = useCallback(async () => {
-    if (!activeBusiness) return;
+    if (!activeBusiness) {
+      setLoading(false);
+      return;
+    }
+    const reqId = ++latestReqRef.current;
     setLoading(true);
+    setError(null);
 
-    const [custRes, dupRes] = await Promise.all([
-      fetchCustomers(activeBusiness.id, { search }),
-      fetchDuplicateReviews(activeBusiness.id),
-    ]);
+    try {
+      const [custRes, dupRes] = await Promise.all([
+        fetchCustomers(activeBusiness.id, { search }),
+        fetchDuplicateReviews(activeBusiness.id),
+      ]);
 
-    setCustomers(custRes.data);
-    setDuplicateReviews(dupRes.data.filter((r) => r.status === 'pending'));
-    setLoading(false);
+      if (reqId !== latestReqRef.current) return;
+      if (custRes.error) {
+        setError(custRes.error);
+      }
+      setCustomers(custRes.data);
+      setVisibleCount(50);
+      setDuplicateReviews(dupRes.data.filter((r) => r.status === 'pending'));
+    } catch (err) {
+      if (reqId !== latestReqRef.current) return;
+      setError(err instanceof Error ? err.message : 'Failed to load customers');
+    } finally {
+      if (reqId === latestReqRef.current) {
+        setLoading(false);
+      }
+    }
   }, [activeBusiness, search]);
 
   useEffect(() => {
@@ -80,6 +101,15 @@ export function CustomerListPage() {
           </Button>
         </div>
       </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          {error}
+        </div>
+      )}
 
       {/* Duplicate Review Banner if pending collisions exist */}
       {duplicateReviews.length > 0 && (
@@ -150,7 +180,7 @@ export function CustomerListPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {customers.map((c) => (
+                {customers.slice(0, visibleCount).map((c) => (
                   <tr
                     key={c.id}
                     onClick={() => navigate(`/customers/${c.id}`)}
@@ -175,7 +205,7 @@ export function CustomerListPage() {
 
           {/* Mobile Card List View */}
           <div className="space-y-3 md:hidden">
-            {customers.map((c) => (
+            {customers.slice(0, visibleCount).map((c) => (
               <div
                 key={c.id}
                 onClick={() => navigate(`/customers/${c.id}`)}
@@ -197,6 +227,21 @@ export function CustomerListPage() {
               </div>
             ))}
           </div>
+
+          {customers.length > visibleCount && (
+            <div className="flex items-center justify-between rounded-card border border-slate-200 bg-white px-6 py-3 shadow-card">
+              <span className="text-xs text-slate-500">
+                Showing {visibleCount} of {customers.length} customers
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setVisibleCount((prev) => prev + 50)}
+              >
+                Load More Customers
+              </Button>
+            </div>
+          )}
         </>
       )}
 

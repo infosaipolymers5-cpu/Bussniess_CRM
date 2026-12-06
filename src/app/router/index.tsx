@@ -7,6 +7,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { ProtectedRoute } from '@/app/route-guards/ProtectedRoute';
 import { AccessDenied } from '@/app/route-guards/AccessDenied';
 import { AppShell } from '@/components/layout/AppShell';
+import { ErrorBoundary } from '@/components/ui';
 import { LoginPage } from '@/features/auth';
 import { DashboardPage } from '@/features/dashboard';
 import { CustomerListPage, CustomerDetailPage } from '@/features/customers';
@@ -48,7 +49,9 @@ import { SettingsPage } from '@/features/settings';
 function ShellWrapper({ children }: { children: React.ReactNode }) {
   return (
     <ProtectedRoute>
-      <AppShell>{children}</AppShell>
+      <AppShell>
+        <ErrorBoundary>{children}</ErrorBoundary>
+      </AppShell>
     </ProtectedRoute>
   );
 }

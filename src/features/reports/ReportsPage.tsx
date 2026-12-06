@@ -15,7 +15,8 @@ export const ReportsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'sales_collections' | 'overdue'>(
     'sales_collections',
   );
-  const [scope, setScope] = useState<'cattle_feed' | 'pvc' | 'combined'>('combined');
+  const scope: 'cattle_feed' | 'pvc' =
+    activeBusiness?.kind === 'pvc' ? 'pvc' : 'cattle_feed';
 
   // Dates (default to start of current month to today)
   const todayStr = new Date().toISOString().split('T')[0] ?? '';
@@ -148,20 +149,17 @@ export const ReportsPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Scope Selector */}
+        {/* Isolated Business Scope Badge */}
         <div className="flex items-center gap-2">
-          <label className="text-sm font-medium text-gray-700">Scope:</label>
-          <select
-            value={scope}
-            onChange={(e) =>
-              setScope(e.target.value as 'cattle_feed' | 'pvc' | 'combined')
-            }
-            className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm shadow-sm focus:border-blue-500 focus:outline-none"
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-semibold ${
+              scope === 'pvc'
+                ? 'bg-cyan-100 text-cyan-800'
+                : 'bg-emerald-100 text-emerald-800'
+            }`}
           >
-            <option value="combined">Combined / एकत्रित</option>
-            <option value="cattle_feed">Cattle Feed / पशुखाद्य</option>
-            <option value="pvc">PVC & Irrigation / पीव्हीसी पाईप्स</option>
-          </select>
+            {scope === 'pvc' ? '🔧 PVC & Irrigation Scope' : '🌾 Cattle Feed Scope'}
+          </span>
         </div>
       </div>
 

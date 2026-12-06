@@ -4,7 +4,7 @@
  * and high-performance paginated item search for 5,000+ items.
  */
 
-import { useState, useEffect, useCallback, useTransition } from 'react';
+import { useState, useEffect, useCallback, useTransition, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBusiness } from '@/app/providers/BusinessProvider';
 import {
@@ -35,6 +35,7 @@ export function PvcCataloguePage() {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const latestReqRef = useRef(0);
 
   // Filters
   const [selectedCategory, setSelectedCategory] = useState<string>('');
@@ -45,8 +46,10 @@ export function PvcCataloguePage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<PvcItemWithRelations | null>(null);
 
+  const isPvc = activeBusiness?.kind === 'pvc';
+
   const loadCategoriesAndBrands = useCallback(async () => {
-    if (!activeBusiness?.id) return;
+    if (!activeBusiness?.id || !isPvc) return;
     try {
       await ensureDefaultPvcCategories(activeBusiness.id);
       const [catRes, brandRes] = await Promise.all([
@@ -58,10 +61,14 @@ export function PvcCataloguePage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load metadata');
     }
-  }, [activeBusiness?.id]);
+  }, [activeBusiness?.id, isPvc]);
 
   const loadItems = useCallback(async () => {
-    if (!activeBusiness?.id) return;
+    if (!activeBusiness?.id || !isPvc) {
+      setLoading(false);
+      return;
+    }
+    const reqId = ++latestReqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -74,6 +81,8 @@ export function PvcCataloguePage() {
         pageSize: 20,
       });
 
+      if (reqId !== latestReqRef.current) return;
+
       if (res.error) {
         setError(res.error);
       } else if (res.data) {
@@ -82,11 +91,14 @@ export function PvcCataloguePage() {
         setTotalPages(res.data.totalPages);
       }
     } catch (err) {
+      if (reqId !== latestReqRef.current) return;
       setError(err instanceof Error ? err.message : 'Failed to search items');
     } finally {
-      setLoading(false);
+      if (reqId === latestReqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [activeBusiness?.id, selectedCategory, selectedBrand, searchTerm, page]);
+  }, [activeBusiness?.id, isPvc, selectedCategory, selectedBrand, searchTerm, page]);
 
   useEffect(() => {
     void loadCategoriesAndBrands();
@@ -124,6 +136,20 @@ export function PvcCataloguePage() {
       await loadItems();
     }
   };
+
+  if (!isPvc) {
+    return (
+      <div className="rounded-card border border-cyan-200 bg-cyan-50 p-6 shadow-card">
+        <h2 className="text-base font-semibold text-cyan-900">
+          PVC &amp; Pipes Catalogue Only
+        </h2>
+        <p className="mt-1 text-sm text-cyan-800">
+          PVC Item Search and Catalogue belong strictly to Rushi PVC Pipes. Switch to
+          Rushi PVC Pipes in the top bar to access this workspace.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

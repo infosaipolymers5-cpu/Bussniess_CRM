@@ -20,6 +20,7 @@ interface NavItem {
   stage?: number;
   ownerOnly?: boolean;
   cattleFeedOnly?: boolean;
+  pvcOnly?: boolean;
 }
 
 interface NavSection {
@@ -33,7 +34,8 @@ export function SidebarNav() {
   const { isOnline } = useConnection();
 
   const userIsOwner = isOwner(activeRole ?? undefined);
-  const isCattleFeed = activeBusiness?.kind === 'cattle_feed';
+  const isCattleFeed = activeBusiness?.kind !== 'pvc';
+  const isPvc = activeBusiness?.kind === 'pvc';
 
   const sections: NavSection[] = [
     {
@@ -99,6 +101,7 @@ export function SidebarNav() {
           icon: '🏭',
           stage: 4,
           ownerOnly: true,
+          cattleFeedOnly: true,
         },
         {
           to: '/purchase-orders',
@@ -106,6 +109,7 @@ export function SidebarNav() {
           icon: '📦',
           stage: 4,
           ownerOnly: true,
+          cattleFeedOnly: true,
         },
         {
           to: '/supplier-accounts',
@@ -113,6 +117,7 @@ export function SidebarNav() {
           icon: '💼',
           stage: 4,
           ownerOnly: true,
+          cattleFeedOnly: true,
         },
         {
           to: '/purchase-history',
@@ -120,6 +125,7 @@ export function SidebarNav() {
           icon: '📜',
           stage: 4,
           ownerOnly: true,
+          cattleFeedOnly: true,
         },
         {
           to: '/expenses',
@@ -127,6 +133,7 @@ export function SidebarNav() {
           icon: '📉',
           stage: 5,
           ownerOnly: true,
+          cattleFeedOnly: true,
         },
         {
           to: '/profit-dashboard',
@@ -134,23 +141,34 @@ export function SidebarNav() {
           icon: '💰',
           stage: 5,
           ownerOnly: true,
+          cattleFeedOnly: true,
         },
       ],
     },
     {
       titleKey: 'nav.pvcMarketing',
       items: [
-        { to: '/item-search', labelKey: 'nav.itemSearch', icon: '🔍' },
-        { to: '/posters', labelKey: 'nav.posters', icon: '🎨' },
-        { to: '/digital-cards', labelKey: 'nav.digitalCards', icon: '📇' },
-        { to: '/brands', labelKey: 'nav.brands', icon: '✨' },
+        { to: '/item-search', labelKey: 'nav.itemSearch', icon: '🔍', pvcOnly: true },
+        { to: '/posters', labelKey: 'nav.posters', icon: '🎨', pvcOnly: true },
+        {
+          to: '/digital-cards',
+          labelKey: 'nav.digitalCards',
+          icon: '📇',
+          pvcOnly: true,
+        },
+        { to: '/brands', labelKey: 'nav.brands', icon: '✨', pvcOnly: true },
       ],
     },
     {
       titleKey: 'nav.reports',
       items: [
-        { to: '/delivery-trips', labelKey: 'nav.deliveryTrips', icon: '🚚' },
-        { to: '/reports', labelKey: 'nav.reports', icon: '📈' },
+        {
+          to: '/delivery-trips',
+          labelKey: 'nav.deliveryTrips',
+          icon: '🚚',
+          cattleFeedOnly: true,
+        },
+        { to: '/reports', labelKey: 'nav.reports', icon: '📈', cattleFeedOnly: true },
       ],
     },
     {
@@ -170,18 +188,31 @@ export function SidebarNav() {
       aria-label="Sidebar Navigation"
     >
       {/* Brand Header */}
-      <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5">
+      <div
+        className={clsx(
+          'flex h-16 items-center gap-3 border-b px-5',
+          isPvc ? 'border-cyan-200 bg-cyan-50/60' : 'border-emerald-200 bg-emerald-50/60',
+        )}
+      >
         <div
-          className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white shadow-sm"
+          className={clsx(
+            'flex h-9 w-9 items-center justify-center rounded-lg text-sm font-bold text-white shadow-sm',
+            isPvc ? 'bg-cyan-600' : 'bg-emerald-600',
+          )}
           aria-hidden="true"
         >
-          RC
+          {isPvc ? 'PVC' : 'CF'}
         </div>
         <div className="flex flex-col overflow-hidden">
           <span className="truncate text-sm font-bold tracking-tight text-slate-900">
             {t('common.appName')}
           </span>
-          <span className="truncate text-[11px] text-slate-500">
+          <span
+            className={clsx(
+              'truncate text-[11px] font-semibold',
+              isPvc ? 'text-cyan-700' : 'text-emerald-700',
+            )}
+          >
             {activeBusiness?.name ?? 'Platform'}
           </span>
         </div>
@@ -192,7 +223,8 @@ export function SidebarNav() {
         {sections.map((section, idx) => {
           const visibleItems = section.items.filter((item) => {
             if (item.ownerOnly && !userIsOwner) return false;
-            if (item.cattleFeedOnly && !isCattleFeed && !userIsOwner) return false;
+            if (item.cattleFeedOnly && !isCattleFeed) return false;
+            if (item.pvcOnly && !isPvc) return false;
             return true;
           });
 
@@ -215,7 +247,9 @@ export function SidebarNav() {
                       'flex min-h-touch items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
                       isActive
-                        ? 'bg-brand-50 font-semibold text-brand-700 shadow-sm'
+                        ? isPvc
+                          ? 'border-l-4 border-cyan-600 bg-cyan-50 font-semibold text-cyan-800 shadow-sm'
+                          : 'border-l-4 border-emerald-600 bg-emerald-50 font-semibold text-emerald-800 shadow-sm'
                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                     )
                   }

@@ -21,3 +21,4 @@ export { default as LoadingSpinner, type LoadingSpinnerProps } from './LoadingSp
 export { default as ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
 export { default as Card, type CardProps } from './Card';
 export { default as Modal, type ModalProps } from './Modal';
+export { ErrorBoundary, type ErrorBoundaryProps } from './ErrorBoundary';

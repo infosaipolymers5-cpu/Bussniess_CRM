@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useBusiness } from '@/app/providers/BusinessProvider';
 import { fetchProducts, createProduct, updateProduct } from './api/productService';
 import { ProductFormDialog } from './ProductFormDialog';
+import { ProductCsvImportDialog } from './ProductCsvImportDialog';
 import { Button, LoadingSpinner, EmptyState } from '@/components/ui';
 import { formatPaise } from '@/lib/money';
 import type { Product } from '@/lib/database.types';
@@ -19,6 +20,7 @@ export function ProductListPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [csvDialogOpen, setCsvDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
   const isCattleFeed = activeBusiness?.kind === 'cattle_feed';
@@ -85,7 +87,10 @@ export function ProductListPage() {
             integer paise
           </p>
         </div>
-        <div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setCsvDialogOpen(true)}>
+            📄 Import CSV
+          </Button>
           <Button
             onClick={() => {
               setEditingProduct(null);
@@ -183,6 +188,16 @@ export function ProductListPage() {
         product={editingProduct}
         onSubmit={handleSave}
       />
+
+      {activeBusiness && (
+        <ProductCsvImportDialog
+          open={csvDialogOpen}
+          onClose={() => setCsvDialogOpen(false)}
+          businessId={activeBusiness.id}
+          existingProducts={products}
+          onImported={() => void loadData()}
+        />
+      )}
     </div>
   );
 }

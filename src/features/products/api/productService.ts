@@ -114,3 +114,38 @@ export async function updateProduct(
     };
   }
 }
+
+/**
+ * Bulk create products from a validated CSV import.
+ */
+export async function bulkCreateProducts(
+  businessId: string,
+  items: ProductFormData[],
+): Promise<{ insertedCount: number; error: string | null }> {
+  if (items.length === 0) {
+    return { insertedCount: 0, error: null };
+  }
+
+  try {
+    const payload = items.map((input) => ({
+      business_id: businessId,
+      name: input.name.trim(),
+      code: input.code?.trim() || null,
+      unit: input.unit,
+      default_price_paise: rupeesToPaise(input.defaultPriceRupees),
+      is_active: input.isActive,
+    }));
+
+    const { data, error } = await supabase.from('products').insert(payload).select('id');
+
+    if (error) {
+      return { insertedCount: 0, error: error.message };
+    }
+    return { insertedCount: data?.length ?? payload.length, error: null };
+  } catch (err) {
+    return {
+      insertedCount: 0,
+      error: err instanceof Error ? err.message : 'Failed to import products',
+    };
+  }
+}

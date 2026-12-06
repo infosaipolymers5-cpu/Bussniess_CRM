@@ -18,10 +18,12 @@ import clsx from 'clsx';
 
 export function MobileNav() {
   const { t } = useTranslation();
-  const { activeRole } = useBusiness();
+  const { activeBusiness, activeRole } = useBusiness();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
 
   const userIsOwner = isOwner(activeRole ?? undefined);
+  const isCattleFeed = activeBusiness?.kind !== 'pvc';
+  const isPvc = activeBusiness?.kind === 'pvc';
 
   const primaryItems = [
     { to: '/', labelKey: 'nav.dashboard', icon: '📊' },
@@ -29,11 +31,31 @@ export function MobileNav() {
     { to: '/reminders', labelKey: 'nav.reminders', icon: '⏰' },
   ];
 
-  const secondaryItems = [
+  const secondaryItems: Array<{
+    to: string;
+    labelKey: string;
+    icon: string;
+    stage?: number;
+    ownerOnly?: boolean;
+    cattleFeedOnly?: boolean;
+    pvcOnly?: boolean;
+  }> = [
     { to: '/groups', labelKey: 'nav.groups', icon: '🏷️', stage: 2 },
-    { to: '/bills', labelKey: 'nav.bills', icon: '🧾', stage: 3 },
-    { to: '/payments', labelKey: 'nav.payments', icon: '💳', stage: 3 },
-    { to: '/khate-utara', labelKey: 'nav.khateUtara', icon: '📑', stage: 3 },
+    { to: '/bills', labelKey: 'nav.bills', icon: '🧾', stage: 3, cattleFeedOnly: true },
+    {
+      to: '/payments',
+      labelKey: 'nav.payments',
+      icon: '💳',
+      stage: 3,
+      cattleFeedOnly: true,
+    },
+    {
+      to: '/khate-utara',
+      labelKey: 'nav.khateUtara',
+      icon: '📑',
+      stage: 3,
+      cattleFeedOnly: true,
+    },
     { to: '/messages', labelKey: 'nav.messages', icon: '💬', stage: 7 },
     { to: '/campaigns', labelKey: 'nav.campaigns', icon: '📢', stage: 7 },
     {
@@ -42,6 +64,7 @@ export function MobileNav() {
       icon: '🏭',
       stage: 4,
       ownerOnly: true,
+      cattleFeedOnly: true,
     },
     {
       to: '/purchase-orders',
@@ -49,29 +72,47 @@ export function MobileNav() {
       icon: '📦',
       stage: 4,
       ownerOnly: true,
+      cattleFeedOnly: true,
     },
-    { to: '/expenses', labelKey: 'nav.expenses', icon: '📉', stage: 5, ownerOnly: true },
+    {
+      to: '/expenses',
+      labelKey: 'nav.expenses',
+      icon: '📉',
+      stage: 5,
+      ownerOnly: true,
+      cattleFeedOnly: true,
+    },
     {
       to: '/profit-dashboard',
       labelKey: 'nav.profitDashboard',
       icon: '💰',
       stage: 5,
       ownerOnly: true,
+      cattleFeedOnly: true,
     },
-    { to: '/item-search', labelKey: 'nav.itemSearch', icon: '🔍' },
-    { to: '/posters', labelKey: 'nav.posters', icon: '🎨' },
-    { to: '/digital-cards', labelKey: 'nav.digitalCards', icon: '📇' },
-    { to: '/delivery-trips', labelKey: 'nav.deliveryTrips', icon: '🚚' },
-    { to: '/reports', labelKey: 'nav.reports', icon: '📈' },
+    { to: '/item-search', labelKey: 'nav.itemSearch', icon: '🔍', pvcOnly: true },
+    { to: '/posters', labelKey: 'nav.posters', icon: '🎨', pvcOnly: true },
+    { to: '/digital-cards', labelKey: 'nav.digitalCards', icon: '📇', pvcOnly: true },
+    { to: '/brands', labelKey: 'nav.brands', icon: '✨', pvcOnly: true },
+    {
+      to: '/delivery-trips',
+      labelKey: 'nav.deliveryTrips',
+      icon: '🚚',
+      cattleFeedOnly: true,
+    },
+    { to: '/reports', labelKey: 'nav.reports', icon: '📈', cattleFeedOnly: true },
     { to: '/staff', labelKey: 'nav.staff', icon: '👤', ownerOnly: true },
     { to: '/backups', labelKey: 'nav.backups', icon: '💾', ownerOnly: true },
     { to: '/audit', labelKey: 'nav.audit', icon: '🛡️', ownerOnly: true },
     { to: '/settings', labelKey: 'nav.settings', icon: '⚙️' },
   ];
 
-  const visibleSecondary = secondaryItems.filter(
-    (item) => !item.ownerOnly || userIsOwner,
-  );
+  const visibleSecondary = secondaryItems.filter((item) => {
+    if (item.ownerOnly && !userIsOwner) return false;
+    if (item.cattleFeedOnly && !isCattleFeed) return false;
+    if (item.pvcOnly && !isPvc) return false;
+    return true;
+  });
 
   return (
     <>
